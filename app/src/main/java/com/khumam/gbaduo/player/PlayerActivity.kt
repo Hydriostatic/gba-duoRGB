@@ -215,6 +215,12 @@ class PlayerActivity : Activity() {
         gameStickKnown = true
         if (started) StickLights.claim(this, this, gameStickColor)
         val cheatAccess = HardcoreMode.cheatAccess(this)
+        // Wide view: NPCs spawn early enough to be seen in the margins (in-memory ROM patch, The Minish Cap only).
+        // Not while signed in to RetroAchievements: it identifies the game by the ROM's hash.
+        if (!hardcore && com.khumam.gbaduo.achievements.RetroAchievements.storedUsername == null &&
+            storage.settings.getString(GameSettingsKeys.WIDE) != null) {
+            com.khumam.gbaduo.emu.WideSpawnPatch.apply(romBytes, header.gameCode)
+        }
         emu = EmuThread(romBytes, storage.saveFile.absolutePath, gameView, audioOut, input, cheatAccess.generation)
         emu.hardcore = hardcore
         // No history to keep (and no cost) when no key can rewind.
