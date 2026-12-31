@@ -98,6 +98,19 @@ bottom first). Each layer has its own grid, its own metatile table and its own t
 The top layer's pixel wins unless it is colour 0, then the bottom layer's, else the backdrop
 (`palette` colour 0). Beyond the grids the margins are black. `x`, `y` are relative to the grids' origin.
 
+#### Graphics the game keeps out of VRAM (`swaps`, GBADuo RGB)
+
+Some games load only the graphics of the part of a map that is on screen and swap them as the camera moves (The
+Minish Cap's village and town tile sets), so the margins would paint a neighbouring part with the wrong tiles. On
+builds where `game.wideSwaps` is true, a layered world may add `swaps`: up to 16 `{ x, y, w, h, maps = { from, size,
+to, ... } }` (world pixels like `x`, `y`; up to 4 `from, size, to` triples of bus addresses). For a margin pixel inside
+a swap's rectangle, a read of a layer's tile data or of the palette at an address in `[from, from + size)` reads
+`to + (address - from)` instead (normally the ROM copy the game loads those graphics from). Per address, the first swap
+whose rectangle holds the pixel and that maps that address decides; a triple with `to == from` keeps VRAM there and
+stops later swaps for that range. Swaps never apply inside the game's own frame (what it drew is what it has loaded,
+and the seam check compares with that). Check that the ROM data matches what the game has loaded before relying on
+an address (`zelda-the-minish-cap-companion/game.lua`, `tileSwaps`).
+
 The app checks your answer against the game: the 16 columns on the frame's edges (and, in XL, the 16 rows
 on its top and bottom edges) are predicted and compared with what the emulator drew (a colour within about 40 per channel counts as
 the same, so the game's own shadows and fades don't hide the margins). They show after four frames in a row at 80% or better and hide after four below 55% (in between nothing changes, so a crowded edge does not flicker them),

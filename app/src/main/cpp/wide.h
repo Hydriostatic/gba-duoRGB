@@ -14,6 +14,8 @@
 #define WIDE_FRAME_H 160
 #define WIDE_MAX_LAYERS 4
 #define WIDE_MAX_MARKERS 64
+#define WIDE_MAX_SWAPS 16
+#define WIDE_SWAP_MAPS 4
 
 /** What a margin marker stands for (also the colour it is drawn in). */
 enum {
@@ -81,6 +83,25 @@ struct WideOverlay {
 };
 
 /**
+ * GBADuo RGB: a part of a layered world whose graphics the game keeps out of VRAM while it is off screen (The Minish Cap
+ * swaps a village's or town's tile set and palette by where the camera is, so the margins would draw a neighbouring
+ * part with the wrong tiles). For a world pixel inside [x0, x1) x [y0, y1) and outside the game's own frame, each read of
+ * a layer's tile data or of the palette at a bus address in [from, from + size) of one of the [maps] reads
+ * to + (address - from) instead (normally ROM, where the game copies those graphics from). Per address, the first swap
+ * whose rectangle holds the pixel and that has a map holding the address decides (a map onto itself, to == from, keeps
+ * VRAM there and stops later swaps for that range).
+ */
+struct WideSwapMap {
+    uint32_t from, size, to;
+};
+
+struct WideSwap {
+    int32_t x0, y0, x1, y1;     /* world pixels, x0/y0 inclusive, x1/y1 exclusive */
+    int mapCount;               /* 0..WIDE_SWAP_MAPS */
+    struct WideSwapMap maps[WIDE_SWAP_MAPS];
+};
+
+/**
  * A tile-and-metatile world (the Gen 3 Pokémon overworld). Every address is on the GBA bus.
  * A grid cell is one 16x16 px metatile; a metatile is 8 u16 tile entries: bottom layer
  * TL, TR, BL, BR, then top layer TL, TR, BL, BR (tile entry bits: 0-9 tile, 10 h-flip,
@@ -109,6 +130,8 @@ struct WideWorld {
     struct WideLayer layers[WIDE_MAX_LAYERS]; /* the top layer wins where its pixel is not colour 0; outside the grids it is black */
     struct WideOverlay seamMask; /* screen overlay excluded only from the seam check */
     struct WideOverlay overlay; /* painted over the margins' ground, under the markers */
+    int swapCount;              /* 0..WIDE_MAX_SWAPS; layered worlds only (see WideSwap) */
+    struct WideSwap swaps[WIDE_MAX_SWAPS];
     int markerCount;            /* 0..WIDE_MAX_MARKERS */
     struct WideMarker markers[WIDE_MAX_MARKERS]; /* painted by wide_paint over the margins, never over the frame */
 };

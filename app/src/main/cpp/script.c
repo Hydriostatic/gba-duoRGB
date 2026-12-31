@@ -1704,6 +1704,7 @@ static void push_header_text(lua_State* L, uint32_t address, int n) {
  *   platform "gba", "gbc" or "gb"; "" with no game
  *   wideTileGrid true when wide() accepts direct 4bpp tile grids
  *   wideLayers   how many layers wide() may return (absent before this field: 3)
+ *   wideSwaps    true when wide() accepts `swaps` (GBADuo RGB)
  *   variant  id of the manifest's `match.variants` entry the app picked for this ROM; nil when none fits
  */
 /* The manifest variant the app picked for the running ROM ("" = none); see gbaduo_script_set_variant. */
@@ -1732,6 +1733,8 @@ static void register_game(lua_State* L) {
     lua_setfield(L, -2, "wideTileGrid");
     lua_pushinteger(L, WIDE_MAX_LAYERS);
     lua_setfield(L, -2, "wideLayers");
+    lua_pushboolean(L, 1);
+    lua_setfield(L, -2, "wideSwaps");
     lua_pushstring(L, code);
     lua_setfield(L, -2, "code");
     if (platform == GBADUO_BUS_GBA) {
@@ -2223,6 +2226,74 @@ static bool read_markers(lua_State* L, struct WideWorld* w) {
     return true;
 }
 
+/* GBADuo RGB: the optional `swaps` list of the world table on top of the stack into [w] (see WideSwap): each
+ * { x, y, w, h, maps = { from, size, to, ... } } with up to WIDE_SWAP_MAPS (from, size, to) triples. */
+static bool read_swaps(lua_State* L, struct WideWorld* w) {
+    lua_getfield(L, -1, "swaps");
+    if (lua_isnil(L, -1)) {
+        lua_pop(L, 1);
+        return true;
+    }
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        set_error("field 'swaps' must be a list");
+        return false;
+    }
+    int n = (int) lua_rawlen(L, -1);
+    if (n > WIDE_MAX_SWAPS) {
+        lua_pop(L, 1);
+        set_error("field 'swaps' holds at most 16 entries");
+        return false;
+    }
+    for (int i = 0; i < n; i++) {
+        lua_rawgeti(L, -1, i + 1);
+        lua_Integer x, y, sw, sh;
+        bool ok = lua_istable(L, -1) && world_field(L, "x", INT32_MIN / 2, INT32_MAX / 2, &x) &&
+                  world_field(L, "y", INT32_MIN / 2, INT32_MAX / 2, &y) && world_field(L, "w", 0, 1 << 20, &sw) &&
+                  world_field(L, "h", 0, 1 << 20, &sh);
+        struct WideSwap* s = &w->swaps[i];
+        s->mapCount = 0;
+        if (ok) {
+            lua_getfield(L, -1, "maps");
+            if (lua_isnil(L, -1)) {
+                /* no maps: the rectangle keeps what VRAM holds */
+            } else if (!lua_istable(L, -1)) {
+                ok = false;
+            } else {
+                int m = (int) lua_rawlen(L, -1);
+                if (m % 3 != 0 || m / 3 > WIDE_SWAP_MAPS) ok = false;
+                for (int k = 0; ok && k < m; k++) {
+                    lua_rawgeti(L, -1, k + 1);
+                    if (!lua_isinteger(L, -1)) ok = false;
+                    lua_Integer v = ok ? lua_tointeger(L, -1) : 0;
+                    lua_pop(L, 1);
+                    if (v < 0 || v > (lua_Integer) UINT32_MAX) ok = false;
+                    if (!ok) break;
+                    struct WideSwapMap* map = &s->maps[k / 3];
+                    if (k % 3 == 0) map->from = (uint32_t) v;
+                    else if (k % 3 == 1) map->size = (uint32_t) v;
+                    else map->to = (uint32_t) v;
+                }
+                if (ok) s->mapCount = m / 3;
+            }
+            lua_pop(L, 1);
+        }
+        lua_pop(L, 1);
+        if (!ok) {
+            lua_pop(L, 1);
+            if (!g_script.lastError[0]) set_error("field 'swaps' needs { x, y, w, h, maps = { from, size, to, ... } } tables (at most 4 triples)");
+            return false;
+        }
+        s->x0 = (int32_t) x;
+        s->y0 = (int32_t) y;
+        s->x1 = (int32_t) (x + sw);
+        s->y1 = (int32_t) (y + sh);
+    }
+    w->swapCount = n;
+    lua_pop(L, 1);
+    return true;
+}
+
 /* Read a 4bpp screenblock used for blending or for masking foreground UI during the seam check. */
 static bool read_screenblock(lua_State* L, const char* key, struct WideOverlay* block, bool blending) {
     lua_getfield(L, -1, key);
@@ -2261,6 +2332,7 @@ static bool read_world(lua_State* L, struct WideWorld* out) {
     INT_FIELD("y", INT32_MIN, INT32_MAX, w.y);
     INT_FIELD("palette", 0, UINT32_MAX, w.palette);
     if (!read_markers(L, &w)) return false;
+    if (!read_swaps(L, &w)) return false;
     if (!read_screenblock(L, "overlay", &w.overlay, true)) return false;
     if (!read_screenblock(L, "seamMask", &w.seamMask, false)) return false;
     lua_getfield(L, -1, "bounds");

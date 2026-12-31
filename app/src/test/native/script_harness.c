@@ -902,6 +902,37 @@ static void wide_markers_are_read_and_checked(void) {
     gbaduo_game_unload();
 }
 
+/* GBADuo RGB: `swaps` (game.wideSwaps) reach the world; bad ones are errors. */
+static void wide_swaps_are_read_and_checked(void) {
+    struct WideWorld w;
+    const char* base = "x = 0, y = 0, palette = 0x05000000, layers = {\n"
+                       "  { grid = 0x02000000, stride = 2, gridW = 2, gridH = 1, idMask = 0xFFFF, metatiles = 0x02002000, tiles = 0x06000000 } }";
+    char src[1024];
+    memset(&w, 0, sizeof(w));
+    gload("function wide() return { x = 0, y = 0, palette = 0, layers = { { grid = 0, stride = 1, gridW = 1, gridH = 1, idMask = 0, metatiles = 0, tiles = 0 } }, "
+          "swaps = game.wideSwaps and {} or nil } end\n");
+    CHECK(gbaduo_game_wide(320, 160, 40, 0, 1.0f, &w) && w.swapCount == 0);
+    snprintf(src, sizeof(src), "function wide() return { %s, swaps = { { x = -8, y = 16, w = 64, h = 32, maps = { 0x06000000, 0x4000, 0x086AA6B0, 0x05000040, 416, 0x085AAF90 } },\n"
+             "  { x = 1, y = 2, w = 3, h = 4 } } } end\n", base);
+    gload(src);
+    CHECK(gbaduo_game_wide(320, 160, 40, 0, 1.0f, &w));
+    CHECK(w.swapCount == 2 && w.swaps[0].x0 == -8 && w.swaps[0].y0 == 16 && w.swaps[0].x1 == 56 && w.swaps[0].y1 == 48);
+    CHECK(w.swaps[0].mapCount == 2 && w.swaps[0].maps[0].from == 0x06000000u && w.swaps[0].maps[0].size == 0x4000u &&
+          w.swaps[0].maps[0].to == 0x086AA6B0u && w.swaps[0].maps[1].size == 416u && w.swaps[0].maps[1].to == 0x085AAF90u);
+    CHECK(w.swaps[1].mapCount == 0 && w.swaps[1].x1 == 4 && w.swaps[1].y1 == 6);
+    snprintf(src, sizeof(src), "function wide() return { %s, swaps = { { x = 0, y = 0, w = 1, h = 1, maps = { 1, 2 } } } } end\n", base);
+    gload(src);
+    CHECK(!gbaduo_game_wide(320, 160, 40, 0, 1.0f, &w));                       /* triples only */
+    CHECK(strstr(gbaduo_game_last_error(), "swaps") != NULL);
+    snprintf(src, sizeof(src), "function wide() local s = {} for i = 1, 17 do s[i] = { x = i, y = i, w = 1, h = 1 } end return { %s, swaps = s } end\n", base);
+    gload(src);
+    CHECK(!gbaduo_game_wide(320, 160, 40, 0, 1.0f, &w));                       /* at most 16 */
+    snprintf(src, sizeof(src), "function wide() return { %s, swaps = 5 } end\n", base);
+    gload(src);
+    CHECK(!gbaduo_game_wide(320, 160, 40, 0, 1.0f, &w));
+    gbaduo_game_unload();
+}
+
 /* ambient(): the pack's look. Absent fields keep their defaults (a look that changes nothing); a bad one is an error. */
 static void ambient_hook_reads_the_look(void) {
     float look[AMB_FIELDS];
@@ -1396,6 +1427,7 @@ int main(void) {
     frame_write_cap();
     wide_returns_world();
     wide_markers_are_read_and_checked();
+    wide_swaps_are_read_and_checked();
     wide_nil_is_hidden_not_error();
     ambient_hook_reads_the_look();
     wide_missing_field_is_error();

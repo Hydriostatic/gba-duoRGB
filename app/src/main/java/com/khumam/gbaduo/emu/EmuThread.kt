@@ -119,17 +119,26 @@ class EmuThread(
     /** The Wide view mode the player chose for this game (it also needs the pack's game.lua to define `wide()`). */
     @Volatile var wideMode = WideMode.OFF
 
-    /** GBADuo RGB: The Minish Cap's NPC spawn check (WideSpawnPatch), widened while Wide view is on. */
+    /** GBADuo RGB: The Minish Cap's spawn checks (WideSpawnPatch), widened by Wide view's margins while it is on. */
     @Volatile var wideSpawnSpot: WideSpawnPatch.Spot? = null
-    private var wideSpawnApplied = false
+    private var wideSpawnMarginX = 0
+    private var wideSpawnMarginY = 0
 
-    /** Between frames: the spawn check follows Wide view (after ~3 s, once RetroAchievements has the ROM's hash). */
+    /**
+     * Between frames: the spawn checks follow the Wide view size asked for (after ~3 s, once RetroAchievements has the
+     * ROM's hash). The size wanted, not the one shown: a moment of fallback to 240x160 would otherwise delete and respawn
+     * every NPC in the margins (restarting their scripts).
+     */
     private fun syncWideSpawn() {
         val spot = wideSpawnSpot ?: return
-        val want = wideMode != WideMode.OFF && NativeCore.frameCounter() > 180
-        if (want == wideSpawnApplied) return
-        WideSpawnPatch.set(spot, want)
-        wideSpawnApplied = want
+        val size = wideProbed
+        val on = wideMode != WideMode.OFF && size != WideView.OFF && NativeCore.frameCounter() > 180
+        val mx = if (on) ((size.width - WideView.FRAME_WIDTH) / 2).coerceAtLeast(0) else 0
+        val my = if (on) ((size.height - WideView.FRAME_HEIGHT) / 2).coerceAtLeast(0) else 0
+        if (mx == wideSpawnMarginX && my == wideSpawnMarginY) return
+        WideSpawnPatch.set(spot, mx, my)
+        wideSpawnMarginX = mx
+        wideSpawnMarginY = my
     }
 
     /** Ambient for this game, here so the companion screen's button shows its state. */

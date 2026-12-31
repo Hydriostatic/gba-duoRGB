@@ -1047,6 +1047,59 @@ static void seam_excludes_dialogue_but_requires_visible_gameplay(void) {
     CHECK(wide_seam_match(&w, frame, WIDE_FRAME_W, 0, 0, true) == 0.0f);
 }
 
+/* GBADuo RGB: swaps redirect a layered world's tile and palette reads inside their rectangle (to ROM here), never inside
+ * the game's own frame. Spans that cross a
+ * rectangle's edge mid-tile are split; per address the first swap with a map for it decides, so painting equals the pixel-by-pixel reference. */
+static void swaps_redirect_tiles_and_palette_outside_the_frame(void) {
+    fake_reset(GBADUO_BUS_GBA);
+    enum { G = 0x02010000u, MT = 0x02020000u };
+    static uint8_t rom[0x400];
+    memset(rom, 0, sizeof(rom));
+    for (int i = 0; i < 32; i++) rom[0x100 + i] = 0x33;                  /* ROM tile: all index 3 */
+    rom[0x200 + 3 * 2] = 0x1F; rom[0x200 + 3 * 2 + 1] = 0x00;            /* ROM bank: colour 3 red */
+    rom[0x200 + 1 * 2] = 0xE0; rom[0x200 + 1 * 2 + 1] = 0x03;            /* colour 1 green */
+    fake_set_rom(rom, sizeof(rom));
+    poke16(PALETTE, 0x0000);
+    poke16(PALETTE + (2 * 16 + 1) * 2, 0x7C00);                           /* VRAM bank 2 colour 1: blue */
+    poke16(PALETTE + (2 * 16 + 3) * 2, 0x7FFF);                           /* bank 2 colour 3: white */
+    for (int i = 0; i < 32; i++) poke8(TILES + 1 * 32 + (uint32_t) i, 0x11); /* VRAM tile 1: all index 1 */
+    for (int c = 0; c < 40 * 10; c++) poke16(G + (uint32_t) c * 2u, 1);
+    for (int q = 0; q < 4; q++) poke16(MT + 8 + (uint32_t) q * 2u, 1 | (2 << 12));
+    struct WideWorld w = {
+        .x = 0, .y = 0, .palette = PALETTE, .layerCount = 1,
+        .layers = { { .grid = G, .stride = 40, .gridW = 40, .gridH = 10, .idMask = 0x7FF, .metatiles = MT, .tiles = TILES } },
+    };
+    CHECK(wide_pixel(&w, 290, 8) == wide_color(0x7C00));                 /* no swaps: VRAM tile, VRAM palette */
+    w.swapCount = 3;
+    w.swaps[0] = (struct WideSwap) { .x0 = 290, .y0 = 0, .x1 = 300, .y1 = 16, .mapCount = 2,   /* maps onto themselves: VRAM */
+        .maps = { { TILES + 32, 32, TILES + 32 }, { PALETTE + 2 * 32, 32, PALETTE + 2 * 32 } } };
+    w.swaps[1] = (struct WideSwap) { .x0 = 283, .y0 = 0, .x1 = 640, .y1 = 160, .mapCount = 2,
+        .maps = { { TILES + 32, 32, 0x08000100u }, { PALETTE + 2 * 32, 32, 0x08000200u } } };
+    w.swaps[2] = (struct WideSwap) { .x0 = -100, .y0 = -100, .x1 = 1000, .y1 = 1000, .mapCount = 1,
+        .maps = { { PALETTE + 2 * 32, 32, 0x08000200u } } };                 /* only the palette */
+    CHECK(wide_pixel(&w, 282, 8) == wide_color(0x03E0));                 /* swap 2: VRAM tile (index 1), ROM colour 1 */
+    CHECK(wide_pixel(&w, 283, 8) == wide_color(0x001F));                 /* swap 1: ROM tile (index 3), ROM colour 3 */
+    CHECK(wide_pixel(&w, 295, 8) == wide_color(0x7C00));                 /* swap 0 comes first: as VRAM */
+    CHECK(wide_pixel(&w, 295, 20) == wide_color(0x001F));                /* below swap 0: swap 1 again */
+    CHECK(wide_pixel(&w, 100, 8) == wide_color(0x7C00));                 /* inside the frame: never swapped */
+    w.swaps[1].mapCount = 1;                                              /* swap 1 now only the tiles: its palette from swap 2 */
+    CHECK(wide_pixel(&w, 283, 8) == wide_color(0x001F));
+    w.swaps[2].mapCount = 0;                                              /* and none: ROM tile, VRAM colour 3 */
+    CHECK(wide_pixel(&w, 283, 8) == wide_color(0x7FFF));
+    w.swaps[1].mapCount = 2;
+    w.swaps[2].mapCount = 1;
+    uint32_t buf[400 * 160];
+    memset(buf, 0, sizeof(buf));
+    wide_paint(&w, buf, 400, 80, 80, 0, 0);
+    bool same = true;
+    for (int row = 0; row < 160; row++)
+        for (int col = 0; col < 80; col++)
+            if (buf[(size_t) row * 400 + 80 + 240 + col] != wide_pixel(&w, 240 + col, row)) same = false;
+    CHECK(same);
+    CHECK(buf[8 * 400 + 80 + 240 + (282 - 240)] == wide_color(0x03E0));  /* the span 280..287 was cut at 283 */
+    CHECK(buf[8 * 400 + 80 + 240 + (283 - 240)] == wide_color(0x001F));
+}
+
 int main(void) {
     color_matches_mgba();
     pixel_reads_bottom_then_top_then_backdrop();
@@ -1086,6 +1139,7 @@ int main(void) {
     explicit_bounds_override_the_grids_for_clamp_and_coverage();
     trimmed_bounds_follow_the_ground_tiles();
     chunk_cache_is_cleared_by_wide_forget();
+    swaps_redirect_tiles_and_palette_outside_the_frame();
     printf("wide: %d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

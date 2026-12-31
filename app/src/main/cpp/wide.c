@@ -314,6 +314,40 @@ static bool layer_entry(const struct WideLayer* l, int32_t wx, int32_t wy, uint1
 
 static void layered_span(const struct WideWorld* w, const uint32_t* pal, int32_t wy, int32_t wx, int n, uint32_t* out);
 
+/* GBADuo RGB: which swaps (see WideSwap) hold world pixel ([wx], [wy]), one bit each; 0 inside the game's own frame
+ * (what the game drew there is what it has loaded, and the seam check compares with it). */
+static uint32_t swap_mask(const struct WideWorld* w, int32_t wx, int32_t wy) {
+    if (w->swapCount <= 0) return 0;
+    if (wx >= w->x && wx < w->x + WIDE_FRAME_W && wy >= w->y && wy < w->y + WIDE_FRAME_H) return 0;
+    uint32_t mask = 0;
+    for (int i = 0; i < w->swapCount && i < WIDE_MAX_SWAPS; i++) {
+        const struct WideSwap* s = &w->swaps[i];
+        if (wx >= s->x0 && wx < s->x1 && wy >= s->y0 && wy < s->y1) mask |= 1u << i;
+    }
+    return mask;
+}
+
+/* Bus address [a] as the swaps in [mask] redirect it: the first one with a map holding [a] decides. */
+static uint32_t swap_addr(const struct WideWorld* w, uint32_t mask, uint32_t a) {
+    for (int i = 0; mask != 0; i++, mask >>= 1) {
+        if ((mask & 1u) == 0) continue;
+        const struct WideSwap* s = &w->swaps[i];
+        for (int k = 0; k < s->mapCount && k < WIDE_SWAP_MAPS; k++) {
+            const struct WideSwapMap* m = &s->maps[k];
+            if (a - m->from < m->size) return m->to + (a - m->from);
+        }
+    }
+    return a;
+}
+
+/* Palette colour [index] (0..255) of a layered world, through the swaps in [mask]. */
+static uint32_t swap_color(const struct WideWorld* w, const uint32_t* pal, uint32_t mask, int index) {
+    if (mask == 0) return pal[index];
+    uint32_t a = w->palette + (uint32_t) index * 2u;
+    uint32_t b = swap_addr(w, mask, a);
+    return b == a ? pal[index] : wide_color(gbaduo_bus_read16(b));
+}
+
 uint32_t wide_pixel(const struct WideWorld* w, int32_t wx, int32_t wy) {
     if (w->layerCount != 0) {
         uint32_t pal[256];
@@ -437,6 +471,7 @@ static uint32_t alpha_blend(uint32_t over, uint32_t ground, unsigned eva, unsign
 }
 
 static void layered_span(const struct WideWorld* w, const uint32_t* pal, int32_t wy, int32_t wx, int n, uint32_t* out) {
+    uint32_t sw = swap_mask(w, wx, wy); /* wide_row keeps a span inside one set of swaps */
     uint32_t rows[WIDE_MAX_LAYERS] = {0};
     uint8_t rows8[WIDE_MAX_LAYERS][8];
     uint16_t entries[WIDE_MAX_LAYERS] = {0};
@@ -453,7 +488,7 @@ static void layered_span(const struct WideWorld* w, const uint32_t* pal, int32_t
             tx0[i] = tx;
             int y = (entries[i] & 0x800) ? 7 - ty : ty;
             uint32_t base = l->tiles + (uint32_t) (entries[i] & 0x3FF) * 64u + (uint32_t) y * 8u;
-            uint32_t lo = gbaduo_bus_read32(base), hi = gbaduo_bus_read32(base + 4);
+            uint32_t lo = gbaduo_bus_read32(swap_addr(w, sw, base)), hi = gbaduo_bus_read32(swap_addr(w, sw, base + 4));
             for (int k = 0; k < 4; k++) {
                 rows8[i][k] = (uint8_t) (lo >> (8 * k));
                 rows8[i][4 + k] = (uint8_t) (hi >> (8 * k));
@@ -465,10 +500,10 @@ static void layered_span(const struct WideWorld* w, const uint32_t* pal, int32_t
         inside = true;
         tx0[i] = tx;
         int y = (entries[i] & 0x800) ? 7 - ty : ty;
-        rows[i] = gbaduo_bus_read32(l->tiles + (uint32_t) (entries[i] & 0x3FF) * 32u + (uint32_t) y * 4u);
+        rows[i] = gbaduo_bus_read32(swap_addr(w, sw, l->tiles + (uint32_t) (entries[i] & 0x3FF) * 32u + (uint32_t) y * 4u));
     }
     for (int k = 0; k < n; k++) {
-        uint32_t color = inside ? pal[0] : 0;
+        uint32_t color = inside ? swap_color(w, pal, sw, 0) : 0;
         const struct WideLayer* source = NULL;
         for (int i = w->layerCount - 1; i >= 0; i--) {
             if (!has[i]) continue;
@@ -483,10 +518,10 @@ static void layered_span(const struct WideWorld* w, const uint32_t* pal, int32_t
             }
             if (index == 0) continue;
             if (source != NULL) {
-                if (layer->blendTarget) color = alpha_blend(color, pal[index], (unsigned) source->alphaA, (unsigned) source->alphaB);
+                if (layer->blendTarget) color = alpha_blend(color, swap_color(w, pal, sw, index), (unsigned) source->alphaA, (unsigned) source->alphaB);
                 break;
             }
-            color = pal[index];
+            color = swap_color(w, pal, sw, index);
             if (layer->tileMode != 2 || layer->alphaA < 0) break;
             source = layer;
         }
@@ -505,6 +540,12 @@ static void wide_row(const struct WideWorld* w, const uint32_t* pal, int32_t wy,
                 if (t < inTile) inTile = t;
             }
             int m = n < inTile ? n : inTile;
+            if (w->swapCount > 0) { /* one set of swaps per span: cut it where the next pixel's differs */
+                uint32_t first = swap_mask(w, wx, wy);
+                for (int k = 1; k < m; k++) {
+                    if (swap_mask(w, wx + k, wy) != first) { m = k; break; }
+                }
+            }
             layered_span(w, pal, wy, wx, m, out);
             wx += m;
             out += m;
