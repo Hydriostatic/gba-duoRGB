@@ -13,8 +13,12 @@ android {
         applicationId = "com.khumam.gbaduo.rgb"
         minSdk = 30
         targetSdk = 35
-        versionCode = 25
-        versionName = "1.0.8"
+        // GBADuo RGB: GitHub Actions passes -PrgbBuild=<run number>, so each build is a newer version the in-app
+        // updater can find (1.0.8 -> 1.0.8.N) and installs over the last one (versionCode 100000 + N).
+        val baseVersion = "1.0.8"
+        val rgbBuild = (project.findProperty("rgbBuild") as String?)?.toIntOrNull()
+        versionCode = if (rgbBuild != null) 100000 + rgbBuild else 25
+        versionName = if (rgbBuild != null) "$baseVersion.$rgbBuild" else baseVersion
         // True once RetroAchievements has approved GBADuo for hardcore; see HardcoreMode.unlocksAsHardcore.
         buildConfigField("boolean", "RA_HARDCORE_APPROVED", "false")
 

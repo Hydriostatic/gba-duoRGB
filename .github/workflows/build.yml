@@ -1,8 +1,13 @@
 name: Build APK
 
+# Every push builds the APK. A push to stick-lights also publishes it as a GitHub release (v1.0.8.<run>),
+# which is what the app's own updater (About > Check for updates) finds and installs.
 on:
   push:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -28,9 +33,23 @@ jobs:
       - name: Build
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          ./gradlew assembleRelease --no-daemon --stacktrace -PrgbBuild=${{ github.run_number }}
+          BASE=$(grep -oP 'val baseVersion = "\K[^"]+' app/build.gradle.kts)
+          VERSION="$BASE.${{ github.run_number }}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          mkdir -p out
+          cp app/build/outputs/apk/release/*.apk "out/GBADuo-RGB-$VERSION.apk"
 
       - uses: actions/upload-artifact@v4
         with:
           name: GBADuo-RGB
-          path: app/build/outputs/apk/release/*.apk
+          path: out/*.apk
+
+      - name: Publish release (for the in-app updater)
+        if: github.ref == 'refs/heads/stick-lights'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git log -1 --format=%B > notes.txt
+          gh release create "v$VERSION" out/*.apk --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" --title "GBADuo RGB $VERSION" --notes-file notes.txt --latest
