@@ -119,6 +119,19 @@ class EmuThread(
     /** The Wide view mode the player chose for this game (it also needs the pack's game.lua to define `wide()`). */
     @Volatile var wideMode = WideMode.OFF
 
+    /** GBADuo RGB: The Minish Cap's NPC spawn check (WideSpawnPatch), widened while Wide view is on. */
+    @Volatile var wideSpawnSpot: WideSpawnPatch.Spot? = null
+    private var wideSpawnApplied = false
+
+    /** Between frames: the spawn check follows Wide view (after ~3 s, once RetroAchievements has the ROM's hash). */
+    private fun syncWideSpawn() {
+        val spot = wideSpawnSpot ?: return
+        val want = wideMode != WideMode.OFF && NativeCore.frameCounter() > 180
+        if (want == wideSpawnApplied) return
+        WideSpawnPatch.set(spot, want)
+        wideSpawnApplied = want
+    }
+
     /** Ambient for this game, here so the companion screen's button shows its state. */
     @Volatile var ambientOn = false
 
@@ -305,6 +318,7 @@ class EmuThread(
                 }
                 if (rewindOn) NativeCore.rewindPush()
                 val allowPackConfirm = activePack != null && GameScriptAccess.mayWrite(GameScriptAccess.effective(writeAccess, hardcore))
+                syncWideSpawn()
                 NativeCore.runFrame(input.keys(), allowPackConfirm)
                 framesRun++
                 runGameFrame()

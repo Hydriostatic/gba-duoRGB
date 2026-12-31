@@ -6,9 +6,9 @@ package com.khumam.gbaduo.emu
  * The Minish Cap (BZM*) only spawns the NPCs a room places through its DelayedEntityLoadManager while their box is on
  * the 240x160 screen, and deletes them as soon as they leave it (zeldaret/tmc src/manager/delayedEntityLoadManager.c:
  * `CheckRectOnScreen(x, y, 0x18, 0x20)`): the margins never have them. With Wide view on, the copy of the ROM in memory
- * gets a bigger box (the ROM file is never changed): the two `movs` before that one call are found by pattern (the call
+ * gets a bigger box while Wide view is on, and the game's own back when it is off (the ROM file is never changed): the two `movs` before that one call are found by pattern (the call
  * must go to CheckRectOnScreen, whose first nine instructions are checked), so any build works or nothing changes.
- * Never in hardcore mode (RetroAchievements).
+ * Never in hardcore mode. Applied a few seconds after the game starts, once RetroAchievements has hashed the ROM.
  */
 object WideSpawnPatch {
     private const val ORIG_X = 0x18
@@ -39,9 +39,9 @@ object WideSpawnPatch {
         return true
     }
 
-    /** Patches [rom] in place when it is The Minish Cap; true when it changed. */
-    fun apply(rom: ByteArray, gameCode: String): Boolean {
-        if (!gameCode.startsWith("BZM")) return false
+    /** Where the spawn check's two sizes are in [rom] (The Minish Cap only), or null. */
+    fun find(rom: ByteArray, gameCode: String): Spot? {
+        if (!gameCode.startsWith("BZM")) return null
         val hits = ArrayList<Pair<Int, Int>>()
         var i = 0
         while (i + 20 < rom.size) {
@@ -58,10 +58,15 @@ object WideSpawnPatch {
             }
             i += 2
         }
-        if (hits.size != 1) return false
-        val (r2, r3) = hits[0]
-        rom[r2] = WIDE_X.toByte()
-        rom[r3] = WIDE_Y.toByte()
-        return true
+        return if (hits.size == 1) Spot(hits[0].first, hits[0].second) else null
+    }
+
+    /** The two `movs` immediates: [xAt] (r2, sideways) and [yAt] (r3, up/down), as ROM offsets. */
+    data class Spot(val xAt: Int, val yAt: Int)
+
+    /** Wide sizes on ([wide]) or the game's own back, through the running core. */
+    fun set(spot: Spot, wide: Boolean) {
+        NativeCore.patchRom8(spot.xAt, if (wide) WIDE_X else ORIG_X)
+        NativeCore.patchRom8(spot.yAt, if (wide) WIDE_Y else ORIG_Y)
     }
 }

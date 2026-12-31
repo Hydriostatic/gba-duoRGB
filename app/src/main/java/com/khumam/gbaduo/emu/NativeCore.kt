@@ -63,6 +63,9 @@ object NativeCore {
      */
     external fun setWideProbe(width: Int, height: Int)
 
+    /** GBADuo RGB: one byte of the loaded ROM, between frames (see WideSpawnPatch). */
+    external fun patchRom8(offset: Int, value: Int): Boolean
+
     /** The share (0..1) of the margin area that lies inside the game's map; low in a small room. */
     external fun wideCoverage(): Float
 

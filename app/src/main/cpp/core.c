@@ -447,6 +447,15 @@ Java_com_khumam_gbaduo_emu_NativeCore_setWide(JNIEnv* env, jobject thiz, jint wi
     return (jint) wantedW;
 }
 
+/* GBADuo RGB: writes one byte of the loaded ROM, between frames (WideSpawnPatch). mGBA runs the ROM straight from
+ * romBuffer (VFileFromMemory maps it), so the change is live; RetroAchievements hashed the ROM when the game loaded. */
+JNIEXPORT jboolean JNICALL
+Java_com_khumam_gbaduo_emu_NativeCore_patchRom8(JNIEnv* env, jobject thiz, jint offset, jint value) {
+    if (!g_state.core || !g_state.romBuffer || offset < 0 || (size_t) offset >= g_state.romSize) return JNI_FALSE;
+    ((uint8_t*) g_state.romBuffer)[offset] = (uint8_t) value;
+    return JNI_TRUE;
+}
+
 /* Between frames: the size Wide view would draw ([width] x [height]; 0 x 0 = Wide view not wanted), so that
  * while the picture is the game's own 240x160 the core keeps asking game.lua whether there is a world to show. */
 JNIEXPORT void JNICALL
