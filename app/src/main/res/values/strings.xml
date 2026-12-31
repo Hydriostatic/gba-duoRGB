@@ -501,10 +501,8 @@
     <string name="focus_game">Game focus</string>
     <string name="save_sync_busy">Save sync is still running. Try opening this game again later.</string>
     <string name="stick_lights_title">Stick lights</string>
-    <string name="stick_lights_off">Off (your AYN color)</string>
+    <string name="stick_lights_off">Off</string>
     <string name="stick_lights_custom">Custom…</string>
-    <string name="stick_lights_custom_hint">#RRGGBB, for example #00FF40</string>
-    <string name="stick_lights_invalid">Type a color like #00FF40</string>
     <string name="stick_lights_unavailable">%1$s (needs an AYN Thor)</string>
     <string name="stick_green">Green</string>
     <string name="stick_red">Red</string>
@@ -515,4 +513,10 @@
     <string name="stick_pink">Pink</string>
     <string name="stick_cyan">Cyan</string>
     <string name="stick_white">White</string>
+    <string name="stick_lights_presets">Colors</string>
+    <string name="stick_lights_off_desc">Your AYN color</string>
+    <string name="stick_lights_in_use">In use · %1$s</string>
+    <string name="stick_lights_use_custom">Use this color</string>
+    <string name="stick_lights_hint_adjust">Adjust</string>
+    <string name="stick_lights_no_thor">The stick lights need an AYN Thor. You can still pick a color for this game.</string>
 </resources>
