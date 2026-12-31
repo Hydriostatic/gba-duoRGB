@@ -82,6 +82,11 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:taskAffinity="${applicationId}.sticklights" />
+        <activity
+            android:name=".settings.StickLightsPopupActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/Theme.StickPopup" />
         <activity android:name=".settings.ButtonMappingActivity" android:exported="false" />
         <activity android:name=".settings.HotkeysActivity" android:exported="false" />
         <activity android:name=".settings.RetroAchievementsActivity" android:exported="false"

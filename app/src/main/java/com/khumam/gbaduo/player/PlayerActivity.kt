@@ -210,6 +210,7 @@ class PlayerActivity : Activity() {
         val ambientOn = storage.settings.getString(GameSettingsKeys.AMBIENT) == GameSettingsKeys.AMBIENT_ON
         gameView.setAmbient(ambientOn)
         // This game's stick lights colour (Game settings > Stick lights), on an AYN Thor only.
+        stickSettings = storage.settings
         gameStickColor = StickLights.parse(storage.settings.getString(GameSettingsKeys.STICK_LIGHTS))
         gameStickKnown = true
         if (started) StickLights.claim(this, this, gameStickColor)
@@ -315,6 +316,10 @@ class PlayerActivity : Activity() {
                         onQuit = { finish() },
                         achievements = RetroAchievements::achievements,
                     )
+                    quickMenu!!.onStickLights = {
+                        stickPopupOpen = true
+                        com.khumam.gbaduo.settings.StickLightsActivity.openPopup(this@PlayerActivity, storage.dir.absolutePath, GameTitle.display(name, header.title))
+                    }
                     saveMirror?.let { mirror ->
                         quickMenu!!.syncFailed = { mirror.failed }
                         quickMenu!!.retrySync = {
@@ -403,6 +408,9 @@ class PlayerActivity : Activity() {
     /** The game's own stick lights colour while it is in front (null: the user's AYN colour); known once it loads. */
     private var gameStickColor: Int? = null
     private var gameStickKnown = false
+    private var stickSettings: com.khumam.gbaduo.storage.GameSettings? = null
+    /** The pause menu's Stick lights pop-up is open: the menu comes back when it closes. */
+    private var stickPopupOpen = false
     private var refreshDisplay: (() -> Unit)? = null
     private val displays = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) { refreshDisplay?.invoke() }
@@ -787,6 +795,15 @@ class PlayerActivity : Activity() {
             emu.away = false
         }
         refreshWritePermission?.invoke()
+        if (gameStickKnown) {
+            // The pause menu's Stick lights pop-up may have saved a new colour for this game.
+            gameStickColor = StickLights.parse(stickSettings?.getString(GameSettingsKeys.STICK_LIGHTS))
+            StickLights.claim(this, this, gameStickColor)
+        }
+        if (stickPopupOpen) {
+            stickPopupOpen = false
+            quickMenu?.show()   // back to the paused menu
+        }
     }
 
     override fun onDestroy() {

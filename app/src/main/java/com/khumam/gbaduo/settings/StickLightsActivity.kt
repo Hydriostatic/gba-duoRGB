@@ -22,7 +22,7 @@ import java.io.File
  * away; leaving the page gives the sticks back their AYN colour (the game's colour is applied when it plays).
  * Custom: red, green and blue rows changed with ◀ ▶ (or a tap), then "Use this colour".
  */
-class StickLightsActivity : PixelPage() {
+open class StickLightsActivity : PixelPage() {
 
     /** The game whose colour this is; null: the menu colour (Settings > Stick lights). */
     private var settings: GameSettings? = null
@@ -49,20 +49,47 @@ class StickLightsActivity : PixelPage() {
                 "B" to getString(R.string.hint_back),
             ),
         )
+        if (popup) {
+            val m = resources.displayMetrics
+            window.setLayout((m.widthPixels * 0.82f).toInt(), (m.heightPixels * 0.88f).toInt())
+            window.setGravity(android.view.Gravity.CENTER)
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window.setDimAmount(0.45f)
+        }
         (intent.getStringExtra(EXTRA_TITLE) ?: if (dir == null) getString(R.string.stick_lights_menu) else null)?.let { title ->
             content.addView(hud(listOf(getString(R.string.stick_lights_title) to title)), spaced(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         if (!StickLights.available()) note(getString(R.string.stick_lights_no_thor))
 
+        // The pause menu's pop-up starts on the palette (mix a colour while looking at the game and the other
+        // screen); the settings page starts on the presets.
+        var first: View? = null
+        if (popup) first = paletteSection()
+        val firstPreset = presetsSection()
+        if (!popup) first = firstPreset
+        if (!popup) paletteSection()
+        val useCard = customSection()
+        if (!popup && current != null && PRESETS.none { it.second == current }) first = useCard
+
+        focusFirst(first ?: firstPreset)
+    }
+
+    /** True for the pause menu's pop-up ([StickLightsPopupActivity]). */
+    protected open val popup: Boolean get() = false
+
+    /** The presets; returns the card to start on (the one in use, else Off). */
+    private fun presetsSection(): View {
         content.addView(label(getString(R.string.stick_lights_presets)), spaced(24))
-        val off = colorCard(null, getString(R.string.stick_lights_off), Pixel.SCREEN)
-        var first: View = off
+        var first: View = colorCard(null, getString(R.string.stick_lights_off), Pixel.SCREEN)
         for ((name, rgb) in PRESETS) {
             val card = colorCard(rgb, getString(name), OPAQUE or rgb)
             if (rgb == current) first = card
         }
+        return first
+    }
 
-        content.addView(label(getString(R.string.stick_lights_palette)), spaced(24))
+    private fun paletteSection(): View {
+        content.addView(label(getString(R.string.stick_lights_palette)), spaced(if (popup) 8 else 24))
         val paletteView = ColorPaletteView(this).apply {
             select(mixed())
             onPick = { rgb ->
@@ -76,7 +103,10 @@ class StickLightsActivity : PixelPage() {
         previewOnFocus(paletteView) { mixed() }
         content.addView(paletteView, spaced(12))
         note(getString(R.string.stick_lights_palette_note), top = 8)
+        return paletteView
+    }
 
+    private fun customSection(): View {
         content.addView(label(getString(R.string.stick_lights_custom)), spaced(24))
         val channelNames = intArrayOf(R.string.stick_red, R.string.stick_green, R.string.stick_blue)
         val channelTiles = intArrayOf(OPAQUE or 0xFF0000, OPAQUE or 0x00FF40, OPAQUE or 0x0040FF)
@@ -87,10 +117,10 @@ class StickLightsActivity : PixelPage() {
         useCustomSummary = useSummary
         useCustomTile = (useCard as android.view.ViewGroup).getChildAt(0)
         previewOnFocus(useCard) { mixed() }
-        if (current != null && PRESETS.none { it.second == current }) first = useCard
-
-        focusFirst(first)
+        renderCustom()
+        return useCard
     }
+
 
     /** One colour of the list: its tile is the colour itself; the one in use says so. */
     private fun colorCard(rgb: Int?, name: String, tile: Int): View {
@@ -181,6 +211,13 @@ class StickLightsActivity : PixelPage() {
         /** Called after a colour is saved, so Game settings (on the other screen) shows it. */
         var onChanged: (() -> Unit)? = null
 
+        /** The pause menu's pop-up for [gameDir], over the paused game on its own screen. */
+        fun openPopup(from: Activity, gameDir: String, title: String?) {
+            from.startActivity(
+                Intent(from, StickLightsPopupActivity::class.java).putExtra(EXTRA_GAME_DIR, gameDir).putExtra(EXTRA_TITLE, title),
+            )
+        }
+
         /** Opens the page for [gameDir] (null: the menu colour), on the second screen when there is one. */
         fun open(from: Activity, gameDir: String?, title: String?) {
             val intent = Intent(from, StickLightsActivity::class.java)
@@ -200,4 +237,9 @@ class StickLightsActivity : PixelPage() {
             }.onFailure { from.startActivity(Intent(intent).setFlags(0)) }
         }
     }
+}
+
+/** The pause menu's Stick lights: the same page as a pop-up over the paused game (translucent theme), palette first. */
+class StickLightsPopupActivity : StickLightsActivity() {
+    override val popup: Boolean get() = true
 }

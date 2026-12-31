@@ -45,6 +45,9 @@ class QuickMenu(
 
     var onShowCompanion: (() -> Unit)? = null
 
+    /** GBADuo RGB: the stick lights picker for this game, as a pop-up over the paused game. */
+    var onStickLights: (() -> Unit)? = null
+
     /** True while the menu (or its slot picker) is open; it has input focus then. */
     val isShowing: Boolean get() = dialog?.isShowing == true
 
@@ -54,6 +57,7 @@ class QuickMenu(
         val entries = buildList<Pair<String, () -> Unit>> {
             add(context.getString(R.string.resume) to { emu.paused = false })
             onShowCompanion?.let { show -> add(context.getString(R.string.companion_show) to show) }   // it keeps the game paused
+            onStickLights?.let { open -> add(context.getString(R.string.stick_lights_title) to open) }     // so does this
             if (!hardcore) {
                 add(context.getString(R.string.save_state) to { showSlotPicker(save = true) })
                 add(context.getString(R.string.load_state) to { showSlotPicker(save = false) })

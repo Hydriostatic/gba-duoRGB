@@ -154,51 +154,53 @@ object StickLights {
 
     private val applyNow = Runnable {
         val ctx = app ?: return@Runnable
+        listen(ctx)
         if (!available()) return@Runnable
         val rgb = wanted(ctx)
         if (rgb == null) {
             if (lastWritten != null) restore(ctx)
         } else {
             set(ctx, rgb)
+            schedule()   // AYN's settings app may still be putting its colour back (screen on, unlock)
         }
         lastWritten = rgb
-        listen(ctx, rgb != null)
     }
 
     // ---- writing ours again after AYN's settings app --------------------------------------------
+    // Registered once and kept for the life of the app: after the screen locks, the app's screens stop (the sticks get
+    // the AYN colour), and on unlock AYN writes its colour again just as ours comes back, so both events re-apply ours.
 
     private var listening = false
     private val reapply = Runnable {
         val ctx = app ?: return@Runnable
-        wanted(ctx)?.let { set(ctx, it) }
+        if (available()) wanted(ctx)?.let { set(ctx, it) }
     }
 
     private fun schedule() {
         main.removeCallbacks(reapply)
         main.postDelayed(reapply, 400)
-        main.postDelayed(reapply, 1500)
+        main.postDelayed(reapply, 1200)
+        main.postDelayed(reapply, 2500)
     }
 
-    private val screenOn = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, intent: Intent) = schedule()
+    private val screenEvents = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, intent: Intent) {
+            lastWritten = -1   // whatever the chips hold now, write ours again
+            update(c)
+        }
     }
 
     private val observer = object : ContentObserver(main) {
         override fun onChange(selfChange: Boolean) = schedule()
     }
 
-    private fun listen(context: Context, on: Boolean) {
-        if (on == listening) return
-        listening = on
-        if (on) {
-            ContextCompat.registerReceiver(context, screenOn, IntentFilter(Intent.ACTION_SCREEN_ON), ContextCompat.RECEIVER_NOT_EXPORTED)
-            for (key in arrayOf(KEY_COLOR, KEY_ENABLED, KEY_BRIGHTNESS)) {
-                runCatching { context.contentResolver.registerContentObserver(Settings.System.getUriFor(key), false, observer) }
-            }
-        } else {
-            main.removeCallbacks(reapply)
-            runCatching { context.unregisterReceiver(screenOn) }
-            runCatching { context.contentResolver.unregisterContentObserver(observer) }
+    private fun listen(context: Context) {
+        if (listening) return
+        listening = true
+        val filter = IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_USER_PRESENT) }
+        ContextCompat.registerReceiver(context, screenEvents, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        for (key in arrayOf(KEY_COLOR, KEY_ENABLED, KEY_BRIGHTNESS)) {
+            runCatching { context.contentResolver.registerContentObserver(Settings.System.getUriFor(key), false, observer) }
         }
     }
 }
