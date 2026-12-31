@@ -32,6 +32,8 @@ open class StickLightsActivity : PixelPage() {
     private var useCustomSummary: TextView? = null
     private var useCustomTile: View? = null
     private var palette: ColorPaletteView? = null
+    /** The colour on the sticks right now (what Save keeps); starts as the one in use. */
+    private var pending: Int? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,6 +41,7 @@ open class StickLightsActivity : PixelPage() {
         settings = dir?.let { GameSettings(File(it, "settings.json")) }
         current = settings?.let { StickLights.parse(it.getString(GameSettingsKeys.STICK_LIGHTS)) } ?: if (dir == null) StickLights.menuColor(this) else null
         current?.let { custom[0] = it shr 16 and 255; custom[1] = it shr 8 and 255; custom[2] = it and 255 }
+        pending = current
 
         page(
             getString(R.string.stick_lights_title),
@@ -60,6 +63,8 @@ open class StickLightsActivity : PixelPage() {
             content.addView(hud(listOf(getString(R.string.stick_lights_title) to title)), spaced(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         if (!StickLights.available()) note(getString(R.string.stick_lights_no_thor))
+        // Save: keeps whatever colour is on the sticks now (the one last moved over, mixed or picked).
+        content.addView(button(getString(R.string.stick_lights_save), Pixel.YELLOW) { choose(pending) }, spaced(16))
 
         // The pause menu's pop-up starts on the palette (mix a colour while looking at the game and the other
         // screen); the settings page starts on the presets.
@@ -71,6 +76,7 @@ open class StickLightsActivity : PixelPage() {
         val useCard = customSection()
         if (!popup && current != null && PRESETS.none { it.second == current }) first = useCard
 
+        content.addView(button(getString(R.string.stick_lights_save), Pixel.YELLOW) { choose(pending) }, spaced(24))
         focusFirst(first ?: firstPreset)
     }
 
@@ -180,6 +186,7 @@ open class StickLightsActivity : PixelPage() {
     }
 
     private fun preview(rgb: Int?) {
+        pending = rgb
         StickLights.claim(this, this, rgb)   // null: the user's AYN colour
     }
 

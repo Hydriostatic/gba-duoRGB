@@ -527,4 +527,5 @@
     <string name="stick_lights_menu">Luces de los sticks en el menú</string>
     <string name="stick_lights_palette">Paleta</string>
     <string name="stick_lights_palette_note">Toca o arrastra, o muévete con la cruceta. A usa el color.</string>
+    <string name="stick_lights_save">Guardar</string>
 </resources>
