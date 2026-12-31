@@ -31,6 +31,7 @@ class StickLightsActivity : PixelPage() {
     private val channelSummaries = arrayOfNulls<TextView>(3)
     private var useCustomSummary: TextView? = null
     private var useCustomTile: View? = null
+    private var palette: ColorPaletteView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,6 +61,21 @@ class StickLightsActivity : PixelPage() {
             val card = colorCard(rgb, getString(name), OPAQUE or rgb)
             if (rgb == current) first = card
         }
+
+        content.addView(label(getString(R.string.stick_lights_palette)), spaced(24))
+        val paletteView = ColorPaletteView(this).apply {
+            select(mixed())
+            onPick = { rgb ->
+                custom[0] = rgb shr 16 and 255; custom[1] = rgb shr 8 and 255; custom[2] = rgb and 255
+                renderCustom(movePalette = false)
+                preview(rgb)
+            }
+            setOnClickListener { choose(mixed()) }   // A uses it; a tap only moves the cursor
+        }
+        palette = paletteView
+        previewOnFocus(paletteView) { mixed() }
+        content.addView(paletteView, spaced(12))
+        note(getString(R.string.stick_lights_palette_note), top = 8)
 
         content.addView(label(getString(R.string.stick_lights_custom)), spaced(24))
         val channelNames = intArrayOf(R.string.stick_red, R.string.stick_green, R.string.stick_blue)
@@ -117,7 +133,8 @@ class StickLightsActivity : PixelPage() {
 
     private fun mixed(): Int = (custom[0] shl 16) or (custom[1] shl 8) or custom[2]
 
-    private fun renderCustom() {
+    private fun renderCustom(movePalette: Boolean = true) {
+        if (movePalette) palette?.select(mixed())
         for (i in 0..2) channelSummaries[i]?.text = custom[i].toString()
         useCustomSummary?.text = if (mixed() == current) getString(R.string.stick_lights_in_use, StickLights.format(mixed())) else StickLights.format(mixed())
         useCustomTile?.background = PixelBoxDrawable(this, OPAQUE or mixed(), shadowDp = 0f, borderDp = 3f)

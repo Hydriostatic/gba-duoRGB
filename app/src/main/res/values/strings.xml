@@ -520,4 +520,6 @@
     <string name="stick_lights_hint_adjust">Adjust</string>
     <string name="stick_lights_no_thor">The stick lights need an AYN Thor. You can still pick a color for this game.</string>
     <string name="stick_lights_menu">Stick lights in the menu</string>
+    <string name="stick_lights_palette">Palette</string>
+    <string name="stick_lights_palette_note">Tap or drag, or move with the D-pad. A uses the color.</string>
 </resources>

@@ -525,4 +525,6 @@
     <string name="stick_lights_hint_adjust">Ajustar</string>
     <string name="stick_lights_no_thor">Las luces de los sticks requieren un AYN Thor. Igual puedes elegir un color para este juego.</string>
     <string name="stick_lights_menu">Luces de los sticks en el menú</string>
+    <string name="stick_lights_palette">Paleta</string>
+    <string name="stick_lights_palette_note">Toca o arrastra, o muévete con la cruceta. A usa el color.</string>
 </resources>
