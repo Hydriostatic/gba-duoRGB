@@ -18,8 +18,16 @@ import java.io.FileOutputStream
  * brightness the user picked in AYN's settings is multiplied into the colour.
  *
  * AYN's settings app keeps the user's own colour in three Settings.System keys; they are only ever read here,
- * never written, and the chips are given that colour back when a game stops.
+ * never written, and the chips get that colour back whenever GBADuo RGB is not in front.
  * Sources: mkaflowski/AmbiAnalog (ThorLeds.kt), overclockedhq/Rift-Launcher (JoystickLight.kt).
+ *
+ * Who decides the colour, from strongest to weakest:
+ *  1. the newest [claim] still held (a game while it plays, the Stick lights page while it previews a colour);
+ *     a claim of `null` means "the user's AYN colour" (a game with no colour of its own);
+ *  2. the menu colour (Settings > Stick lights in the menu), while any of the app's screens is in front;
+ *  3. the user's AYN colour, when the app is in the background or nothing is set.
+ * AYN's settings app puts its colour back when the screen turns on and when its keys change, so ours is written
+ * again a moment after those.
  */
 object StickLights {
     private const val LEFT = "/sys/class/sn3112l/led"
@@ -31,8 +39,13 @@ object StickLights {
     const val KEY_BRIGHTNESS = "led_light_brightness_percent"    // "0.5"
     private const val AYN_DEFAULT = 0x2BE0D8
 
+    private const val PREFS = "stick_lights"
+    private const val PREF_MENU = "menu"
+
     /** True when both chips are there and writable (a Thor). Anything else: the option does nothing. */
     fun available(): Boolean = DIRS.all { File(it, "brightness").canWrite() }
+
+    // ---- raw writes -----------------------------------------------------------------------------
 
     private fun write(dir: String, file: String, value: String): Boolean = try {
         FileOutputStream(File(dir, file)).use { it.write(value.toByteArray(Charsets.US_ASCII)) }
@@ -57,16 +70,13 @@ object StickLights {
         0.5f
     }
 
-    /** Both rings to [rgb] (0xRRGGBB) at the user's brightness. */
-    fun set(context: Context, rgb: Int) {
-        if (!available()) return
+    private fun set(context: Context, rgb: Int) {
         val b = userBrightness(context)
         DIRS.forEach { setOne(it, rgb, b) }
     }
 
     /** The rings back to the colour (and on/off) saved in AYN's settings. */
-    fun restore(context: Context) {
-        if (!available()) return
+    private fun restore(context: Context) {
         val cr = context.contentResolver
         val colors = Settings.System.getString(cr, KEY_COLOR)?.split(",").orEmpty()
         val enabled = Settings.System.getString(cr, KEY_ENABLED)?.split(",").orEmpty()
@@ -78,6 +88,8 @@ object StickLights {
         }
     }
 
+    // ---- colours as text ------------------------------------------------------------------------
+
     /** "#RRGGBB" (or "RRGGBB") to 0xRRGGBB, or null. */
     fun parse(text: String?): Int? {
         val hex = text?.trim()?.removePrefix("#") ?: return null
@@ -86,18 +98,80 @@ object StickLights {
     }
 
     fun format(rgb: Int): String = String.format("#%06X", rgb and 0xFFFFFF)
-}
 
-/**
- * One game's stick colour while it is being played. AYN's settings app puts the user's colour back when the screen
- * turns on and when its keys change, so the game's colour is written again after those (a moment later, so it lands
- * after AYN's). [pause]/[resume] follow the game leaving and coming back to the foreground; [release] restores the
- * user's colour for good.
- */
-class StickLightSession private constructor(private val context: Context, private val rgb: Int) {
+    // ---- the menu colour ------------------------------------------------------------------------
+
+    fun menuColor(context: Context): Int? =
+        parse(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PREF_MENU, null))
+
+    fun setMenuColor(context: Context, rgb: Int?) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
+            if (rgb == null) remove(PREF_MENU) else putString(PREF_MENU, format(rgb))
+        }.apply()
+        update(context)
+    }
+
+    // ---- who decides ----------------------------------------------------------------------------
+
+    private class Claim(val owner: Any, val rgb: Int?)
+
+    private val claims = ArrayList<Claim>()
+    private var foreground = false
+    private var app: Context? = null
     private val main = Handler(Looper.getMainLooper())
-    private var active = false
-    private val reapply = Runnable { if (active) StickLights.set(context, rgb) }
+    private var lastWritten: Int? = -1          // what the chips hold now: a colour, null = AYN's, -1 = unknown
+
+    /** [owner] decides the colour (`null`: the user's AYN colour) until it calls [release]. Main thread. */
+    fun claim(context: Context, owner: Any, rgb: Int?) {
+        claims.removeAll { it.owner === owner }
+        claims.add(Claim(owner, rgb))
+        update(context)
+    }
+
+    fun release(context: Context, owner: Any) {
+        if (claims.removeAll { it.owner === owner }) update(context)
+    }
+
+    /** From GbaDuoApp: whether any of the app's own screens is in front. */
+    fun setForeground(context: Context, inFront: Boolean) {
+        if (foreground == inFront) return
+        foreground = inFront
+        update(context)
+    }
+
+    private fun wanted(context: Context): Int? = when {
+        !foreground && claims.isEmpty() -> null
+        claims.isNotEmpty() -> claims.last().rgb
+        else -> menuColor(context)
+    }
+
+    /** Writes what [wanted] says (in a moment, so a screen change doesn't flicker through the colours in between). */
+    private fun update(context: Context) {
+        app = context.applicationContext
+        main.removeCallbacks(applyNow)
+        main.postDelayed(applyNow, 120)
+    }
+
+    private val applyNow = Runnable {
+        val ctx = app ?: return@Runnable
+        if (!available()) return@Runnable
+        val rgb = wanted(ctx)
+        if (rgb == null) {
+            if (lastWritten != null) restore(ctx)
+        } else {
+            set(ctx, rgb)
+        }
+        lastWritten = rgb
+        listen(ctx, rgb != null)
+    }
+
+    // ---- writing ours again after AYN's settings app --------------------------------------------
+
+    private var listening = false
+    private val reapply = Runnable {
+        val ctx = app ?: return@Runnable
+        wanted(ctx)?.let { set(ctx, it) }
+    }
 
     private fun schedule() {
         main.removeCallbacks(reapply)
@@ -113,44 +187,18 @@ class StickLightSession private constructor(private val context: Context, privat
         override fun onChange(selfChange: Boolean) = schedule()
     }
 
-    private var listening = false
-
-    fun resume() {
-        if (active) return
-        active = true
-        StickLights.set(context, rgb)
-        if (!listening) {
-            listening = true
+    private fun listen(context: Context, on: Boolean) {
+        if (on == listening) return
+        listening = on
+        if (on) {
             ContextCompat.registerReceiver(context, screenOn, IntentFilter(Intent.ACTION_SCREEN_ON), ContextCompat.RECEIVER_NOT_EXPORTED)
-            val cr = context.contentResolver
-            for (key in arrayOf(StickLights.KEY_COLOR, StickLights.KEY_ENABLED, StickLights.KEY_BRIGHTNESS)) {
-                runCatching { cr.registerContentObserver(Settings.System.getUriFor(key), false, observer) }
+            for (key in arrayOf(KEY_COLOR, KEY_ENABLED, KEY_BRIGHTNESS)) {
+                runCatching { context.contentResolver.registerContentObserver(Settings.System.getUriFor(key), false, observer) }
             }
-        }
-    }
-
-    fun pause() {
-        if (!active) return
-        active = false
-        main.removeCallbacks(reapply)
-        StickLights.restore(context)
-    }
-
-    fun release() {
-        pause()
-        if (listening) {
-            listening = false
+        } else {
+            main.removeCallbacks(reapply)
             runCatching { context.unregisterReceiver(screenOn) }
             runCatching { context.contentResolver.unregisterContentObserver(observer) }
-        }
-    }
-
-    companion object {
-        /** A session for [color] ("#RRGGBB" from the game's settings), or null when the game has none or this is no Thor. */
-        fun forGame(context: Context, color: String?): StickLightSession? {
-            val rgb = StickLights.parse(color) ?: return null
-            if (!StickLights.available()) return null
-            return StickLightSession(context.applicationContext, rgb)
         }
     }
 }

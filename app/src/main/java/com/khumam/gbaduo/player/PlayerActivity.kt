@@ -61,7 +61,7 @@ import com.khumam.gbaduo.controls.TouchControlsSettings
 import com.khumam.gbaduo.controls.HotkeyAction
 import com.khumam.gbaduo.emu.KeyResult
 import com.khumam.gbaduo.storage.GameSettingsKeys
-import com.khumam.gbaduo.device.StickLightSession
+import com.khumam.gbaduo.device.StickLights
 import com.khumam.gbaduo.storage.GameStorage
 import com.khumam.gbaduo.storage.SessionWriteConsent
 import com.khumam.gbaduo.storage.LegacyMigration
@@ -210,8 +210,9 @@ class PlayerActivity : Activity() {
         val ambientOn = storage.settings.getString(GameSettingsKeys.AMBIENT) == GameSettingsKeys.AMBIENT_ON
         gameView.setAmbient(ambientOn)
         // This game's stick lights colour (Game settings > Stick lights), on an AYN Thor only.
-        stickLights = StickLightSession.forGame(this, storage.settings.getString(GameSettingsKeys.STICK_LIGHTS))
-        if (started) stickLights?.resume()
+        gameStickColor = StickLights.parse(storage.settings.getString(GameSettingsKeys.STICK_LIGHTS))
+        gameStickKnown = true
+        if (started) StickLights.claim(this, this, gameStickColor)
         val cheatAccess = HardcoreMode.cheatAccess(this)
         emu = EmuThread(romBytes, storage.saveFile.absolutePath, gameView, audioOut, input, cheatAccess.generation)
         emu.hardcore = hardcore
@@ -399,8 +400,9 @@ class PlayerActivity : Activity() {
 
     private var started = false
 
-    /** The game's own stick lights colour while it is in front; null when it has none. */
-    private var stickLights: StickLightSession? = null
+    /** The game's own stick lights colour while it is in front (null: the user's AYN colour); known once it loads. */
+    private var gameStickColor: Int? = null
+    private var gameStickKnown = false
     private var refreshDisplay: (() -> Unit)? = null
     private val displays = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) { refreshDisplay?.invoke() }
@@ -731,7 +733,7 @@ class PlayerActivity : Activity() {
     /** Home or the menu button: the game goes to the background, so the companion goes with it instead of staying on the other screen. */
     override fun onStop() {
         started = false
-        stickLights?.pause()
+        StickLights.release(this, this)
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(displays)
         companionPresentation?.let { it.hide(); companionAway = true }
         companionActivity?.activity?.let { it.moveTaskToBack(true); companionAway = true }
@@ -742,7 +744,7 @@ class PlayerActivity : Activity() {
     override fun onStart() {
         super.onStart()
         started = true
-        stickLights?.resume()
+        if (gameStickKnown) StickLights.claim(this, this, gameStickColor)
         getSystemService(DisplayManager::class.java).registerDisplayListener(displays, null)
         if (companionAway) {
             companionAway = false
@@ -788,8 +790,7 @@ class PlayerActivity : Activity() {
     }
 
     override fun onDestroy() {
-        stickLights?.release()
-        stickLights = null
+        StickLights.release(this, this)
         stopHardcoreObserver?.invoke()
         achievementPopups?.detach()
         playerNotes?.remove()

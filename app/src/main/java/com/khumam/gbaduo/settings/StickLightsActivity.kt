@@ -24,7 +24,8 @@ import java.io.File
  */
 class StickLightsActivity : PixelPage() {
 
-    private lateinit var settings: GameSettings
+    /** The game whose colour this is; null: the menu colour (Settings > Stick lights). */
+    private var settings: GameSettings? = null
     private var current: Int? = null
     private val custom = intArrayOf(0x00, 0xFF, 0x40)
     private val channelSummaries = arrayOfNulls<TextView>(3)
@@ -33,9 +34,9 @@ class StickLightsActivity : PixelPage() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val dir = intent.getStringExtra(EXTRA_GAME_DIR) ?: return finish()
-        settings = GameSettings(File(dir, "settings.json"))
-        current = StickLights.parse(settings.getString(GameSettingsKeys.STICK_LIGHTS))
+        val dir = intent.getStringExtra(EXTRA_GAME_DIR)
+        settings = dir?.let { GameSettings(File(it, "settings.json")) }
+        current = settings?.let { StickLights.parse(it.getString(GameSettingsKeys.STICK_LIGHTS)) } ?: if (dir == null) StickLights.menuColor(this) else null
         current?.let { custom[0] = it shr 16 and 255; custom[1] = it shr 8 and 255; custom[2] = it and 255 }
 
         page(
@@ -47,7 +48,7 @@ class StickLightsActivity : PixelPage() {
                 "B" to getString(R.string.hint_back),
             ),
         )
-        intent.getStringExtra(EXTRA_TITLE)?.let { title ->
+        (intent.getStringExtra(EXTRA_TITLE) ?: if (dir == null) getString(R.string.stick_lights_menu) else null)?.let { title ->
             content.addView(hud(listOf(getString(R.string.stick_lights_title) to title)), spaced(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         if (!StickLights.available()) note(getString(R.string.stick_lights_no_thor))
@@ -111,7 +112,7 @@ class StickLightsActivity : PixelPage() {
             else -> v.coerceIn(0, 255)
         }
         renderCustom()
-        StickLights.set(this, mixed())
+        preview(mixed())
     }
 
     private fun mixed(): Int = (custom[0] shl 16) or (custom[1] shl 8) or custom[2]
@@ -132,17 +133,19 @@ class StickLightsActivity : PixelPage() {
     }
 
     private fun preview(rgb: Int?) {
-        if (rgb == null) StickLights.restore(this) else StickLights.set(this, rgb)
+        StickLights.claim(this, this, rgb)   // null: the user's AYN colour
     }
 
     private fun choose(rgb: Int?) {
-        settings.put(GameSettingsKeys.STICK_LIGHTS, rgb?.let(StickLights::format))
+        val game = settings
+        if (game != null) game.put(GameSettingsKeys.STICK_LIGHTS, rgb?.let(StickLights::format))
+        else StickLights.setMenuColor(this, rgb)
         onChanged?.invoke()
         finish()
     }
 
     override fun onStop() {
-        StickLights.restore(applicationContext)   // the sticks are the user's again until the game plays
+        StickLights.release(this, this)   // back to the menu colour (a game's colour is used while it plays)
         super.onStop()
     }
 
@@ -161,8 +164,8 @@ class StickLightsActivity : PixelPage() {
         /** Called after a colour is saved, so Game settings (on the other screen) shows it. */
         var onChanged: (() -> Unit)? = null
 
-        /** Opens the page for [gameDir], on the second screen when there is one. */
-        fun open(from: Activity, gameDir: String, title: String?) {
+        /** Opens the page for [gameDir] (null: the menu colour), on the second screen when there is one. */
+        fun open(from: Activity, gameDir: String?, title: String?) {
             val intent = Intent(from, StickLightsActivity::class.java)
                 .putExtra(EXTRA_GAME_DIR, gameDir)
                 .putExtra(EXTRA_TITLE, title)

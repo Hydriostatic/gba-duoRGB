@@ -9,6 +9,7 @@ import android.os.Looper
 import com.khumam.gbaduo.companion.CompanionActivity
 import com.khumam.gbaduo.companion.ui.CompanionShelfActivity
 import com.khumam.gbaduo.companion.ui.FocusBackActivity
+import com.khumam.gbaduo.device.StickLights
 import com.khumam.gbaduo.i18n.Language
 import com.khumam.gbaduo.i18n.PackText
 
@@ -37,6 +38,7 @@ class GbaDuoApp : Application() {
                 if (!counts(activity)) return
                 started++
                 handler.removeCallbacks(closeShelf)
+                StickLights.setForeground(this@GbaDuoApp, true)   // the menu colour (Settings > Stick lights)
             }
 
             override fun onActivityStopped(activity: Activity) {
@@ -45,6 +47,7 @@ class GbaDuoApp : Application() {
                 // A short wait: a screen change stops one activity just after starting the next, and a rotation
                 // restarts the same one.
                 if (started == 0) handler.postDelayed(closeShelf, CLOSE_DELAY_MS)
+                if (started == 0) StickLights.setForeground(this@GbaDuoApp, false)   // the user's AYN colour again
             }
 
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}

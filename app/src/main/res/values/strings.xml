@@ -519,4 +519,5 @@
     <string name="stick_lights_use_custom">Use this color</string>
     <string name="stick_lights_hint_adjust">Adjust</string>
     <string name="stick_lights_no_thor">The stick lights need an AYN Thor. You can still pick a color for this game.</string>
+    <string name="stick_lights_menu">Stick lights in the menu</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.khumam.gbaduo.settings
 
+import com.khumam.gbaduo.device.StickLights
 import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
@@ -50,6 +51,7 @@ class SettingsActivity : PixelPage() {
     private lateinit var tiltSummary: TextView
     private lateinit var scaleSummary: TextView
     private lateinit var perfSummary: TextView
+    private lateinit var stickSummary: TextView
     private lateinit var companionSummary: TextView
     private lateinit var languageSummary: TextView
 
@@ -115,6 +117,11 @@ class SettingsActivity : PixelPage() {
             getString(R.string.pack_writes_title), getString(R.string.pack_writes_off)) { chooseWrites() }.second
 
         group(R.string.settings_group_more)
+        stickSummary = menuCard(R.drawable.ic_settings, Pixel.PINK,
+            getString(R.string.stick_lights_menu), "") {
+            StickLightsActivity.onChanged = { runOnUiThread { if (!isDestroyed) renderStick() } }
+            StickLightsActivity.open(this, null, null)
+        }.second
         languageSummary = menuCard(R.drawable.ic_settings, Pixel.YELLOW,
             getString(R.string.language_title), getString(R.string.language_summary)) { chooseLanguage() }.second
         raSummary = menuCard(R.drawable.ic_trophy, Pixel.MINT,
@@ -125,6 +132,18 @@ class SettingsActivity : PixelPage() {
             startActivity(Intent(this, AboutActivity::class.java))
         }
         focusFirst(folders)
+    }
+
+    /** Settings > Stick lights in the menu: the sticks' colour while GBADuo RGB's menus are in front. */
+    private fun renderStick() {
+        val rgb = StickLights.menuColor(this)
+        val preset = rgb?.let { c -> StickLightsActivity.PRESETS.firstOrNull { it.second == c } }
+        val text = when {
+            rgb == null -> getString(R.string.stick_lights_off_desc)
+            preset != null -> "${getString(preset.first)} · ${StickLights.format(rgb)}"
+            else -> StickLights.format(rgb)
+        }
+        stickSummary.text = if (StickLights.available()) text else getString(R.string.stick_lights_unavailable, text)
     }
 
     override fun onStart() {
@@ -140,6 +159,7 @@ class SettingsActivity : PixelPage() {
         tiltSummary.text = getString(R.string.shader_summary_current, TiltShiftSettings.default(this).displayName)
         perfSummary.text = getString(R.string.shader_summary_current, PerfOverlaySettings.default(this).displayName)
         renderScale()
+        renderStick()
         companionSummary.text = getString(companionTitle(CompanionSettings.mode(this)))
         languageSummary.text = getString(languageName(Language.get(this)))
         val artCount = Artwork.store(this).count()
