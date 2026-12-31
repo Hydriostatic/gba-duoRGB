@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">GBADuo</string>
+    <string name="app_name">GBADuo RGB</string>
     <plurals name="no_roms">
         <item quantity="one">No .gba, .gb or .gbc games (or .zip/.7z of them) found in your folder</item>
         <item quantity="other">No .gba, .gb or .gbc games (or .zip/.7z of them) found in your %d folders</item>
@@ -500,4 +500,19 @@
     <string name="focus_companion_remap">Companion focus · Select = %1$s</string>
     <string name="focus_game">Game focus</string>
     <string name="save_sync_busy">Save sync is still running. Try opening this game again later.</string>
+    <string name="stick_lights_title">Stick lights</string>
+    <string name="stick_lights_off">Off (your AYN color)</string>
+    <string name="stick_lights_custom">Custom…</string>
+    <string name="stick_lights_custom_hint">#RRGGBB, for example #00FF40</string>
+    <string name="stick_lights_invalid">Type a color like #00FF40</string>
+    <string name="stick_lights_unavailable">%1$s (needs an AYN Thor)</string>
+    <string name="stick_green">Green</string>
+    <string name="stick_red">Red</string>
+    <string name="stick_blue">Blue</string>
+    <string name="stick_yellow">Yellow</string>
+    <string name="stick_orange">Orange</string>
+    <string name="stick_purple">Purple</string>
+    <string name="stick_pink">Pink</string>
+    <string name="stick_cyan">Cyan</string>
+    <string name="stick_white">White</string>
 </resources>

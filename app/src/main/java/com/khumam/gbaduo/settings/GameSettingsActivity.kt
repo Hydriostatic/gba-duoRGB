@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.widget.EditText
 import android.widget.Toast
 import android.view.ViewGroup
 import android.widget.TextView
@@ -12,6 +13,7 @@ import com.khumam.gbaduo.R
 import com.khumam.gbaduo.achievements.AchievementList
 import com.khumam.gbaduo.achievements.HardcoreMode
 import com.khumam.gbaduo.achievements.RetroAchievements
+import com.khumam.gbaduo.device.StickLights
 import com.khumam.gbaduo.emu.ColorCorrection
 import com.khumam.gbaduo.emu.ColorSettings
 import com.khumam.gbaduo.emu.ShaderChoice
@@ -39,6 +41,7 @@ class GameSettingsActivity : PixelPage() {
     private lateinit var settings: GameSettings
     private lateinit var shaderSummary: TextView
     private lateinit var colorSummary: TextView
+    private lateinit var stickSummary: TextView
     private lateinit var coverSummary: TextView
     private lateinit var cheatsCard: View
     private lateinit var cheatsSummary: TextView
@@ -64,6 +67,7 @@ class GameSettingsActivity : PixelPage() {
         val (shaderCard, summary) = menuCard(R.drawable.ic_settings, Pixel.YELLOW, getString(R.string.game_settings_shader), "") { chooseShader() }
         shaderSummary = summary
         colorSummary = menuCard(R.drawable.ic_settings, Pixel.MINT, getString(R.string.color_title), "") { chooseColor() }.second
+        stickSummary = menuCard(R.drawable.ic_settings, Pixel.PINK, getString(R.string.stick_lights_title), "") { chooseStickLights() }.second
         render()
 
         coverSummary = menuCard(R.drawable.ic_settings, Pixel.PINK, getString(R.string.game_settings_artwork), "") { openCover() }.second
@@ -270,6 +274,74 @@ class GameSettingsActivity : PixelPage() {
     private fun render() {
         shaderSummary.text = label(picked())
         colorSummary.text = colorLabel(pickedColor())
+        val stick = stickLabel(StickLights.parse(settings.getString(GameSettingsKeys.STICK_LIGHTS)))
+        stickSummary.text = if (StickLights.available()) stick else getString(R.string.stick_lights_unavailable, stick)
+    }
+
+    /** The preset colours of the Stick lights list (0xRRGGBB). */
+    private val stickPresets = listOf(
+        R.string.stick_green to 0x00FF40, R.string.stick_red to 0xFF0000, R.string.stick_blue to 0x0040FF,
+        R.string.stick_yellow to 0xFFD000, R.string.stick_orange to 0xFF7000, R.string.stick_purple to 0x9B30FF,
+        R.string.stick_pink to 0xFF3090, R.string.stick_cyan to 0x00E0FF, R.string.stick_white to 0xFFFFFF,
+    )
+
+    private fun stickLabel(rgb: Int?): String {
+        if (rgb == null) return getString(R.string.stick_lights_off)
+        val preset = stickPresets.firstOrNull { it.second == rgb }
+        return if (preset != null) "${getString(preset.first)} (${StickLights.format(rgb)})" else StickLights.format(rgb)
+    }
+
+    private fun saveStick(rgb: Int?) {
+        settings.put(GameSettingsKeys.STICK_LIGHTS, rgb?.let(StickLights::format))
+        render()
+        // A quick look at the colour on the sticks, then the user's own colour again (it is applied while playing).
+        if (rgb != null && StickLights.available()) {
+            StickLights.set(this, rgb)
+            content.postDelayed({ StickLights.restore(applicationContext) }, 1500)
+        }
+    }
+
+    /** Off, the presets, or a custom #RRGGBB; saved in this game's settings and used while it plays. */
+    private fun chooseStickLights() {
+        val current = StickLights.parse(settings.getString(GameSettingsKeys.STICK_LIGHTS))
+        val labels = listOf(getString(R.string.stick_lights_off)) +
+            stickPresets.map { "${getString(it.first)} (${StickLights.format(it.second)})" } +
+            getString(R.string.stick_lights_custom)
+        val checked = when {
+            current == null -> 0
+            stickPresets.any { it.second == current } -> 1 + stickPresets.indexOfFirst { it.second == current }
+            else -> labels.size - 1
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.stick_lights_title)
+            .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which ->
+                dialog.dismiss()
+                when (which) {
+                    0 -> saveStick(null)
+                    labels.size - 1 -> chooseCustomStick(current)
+                    else -> saveStick(stickPresets[which - 1].second)
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun chooseCustomStick(current: Int?) {
+        val field = EditText(this).apply {
+            hint = getString(R.string.stick_lights_custom_hint)
+            setSingleLine()
+            current?.let { setText(StickLights.format(it)) }
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.stick_lights_custom)
+            .setView(field)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val rgb = StickLights.parse(field.text.toString())
+                if (rgb == null) Toast.makeText(this, R.string.stick_lights_invalid, Toast.LENGTH_LONG).show()
+                else saveStick(rgb)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun pickedColor() = ColorCorrection.byId(settings.getString(GameSettingsKeys.COLOR))

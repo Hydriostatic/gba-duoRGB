@@ -51,4 +51,7 @@ object GameSettingsKeys {
     const val ARTWORK = "artwork"
     const val ARTWORK_NONE = "none"
     const val ARTWORK_PICKED = "picked"
+
+    /** AYN Thor stick lights while this game plays: "#RRGGBB", or absent for the user's own colour (AYN's settings). */
+    const val STICK_LIGHTS = "stick_lights"
 }

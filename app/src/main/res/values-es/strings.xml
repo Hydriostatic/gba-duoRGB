@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">GBADuo</string>
+    <string name="app_name">GBADuo RGB</string>
     <plurals name="no_roms">
         <item quantity="one">No se han encontrado juegos .gba, .gb o .gbc (ni .zip/.7z de ellos) en tu carpeta</item>
         <item quantity="many">No se han encontrado juegos .gba, .gb o .gbc (ni .zip/.7z de ellos) en tus %d carpetas</item>
@@ -505,4 +505,19 @@
     <string name="focus_companion_remap">Control del companion · Select = %1$s</string>
     <string name="focus_game">Control del juego</string>
     <string name="save_sync_busy">La sincronización sigue en curso. Intenta abrir el juego más tarde.</string>
+    <string name="stick_lights_title">Luces de los sticks</string>
+    <string name="stick_lights_off">Apagado (tu color de AYN)</string>
+    <string name="stick_lights_custom">Personalizado…</string>
+    <string name="stick_lights_custom_hint">#RRGGBB, por ejemplo #00FF40</string>
+    <string name="stick_lights_invalid">Escribe un color como #00FF40</string>
+    <string name="stick_lights_unavailable">%1$s (requiere un AYN Thor)</string>
+    <string name="stick_green">Verde</string>
+    <string name="stick_red">Rojo</string>
+    <string name="stick_blue">Azul</string>
+    <string name="stick_yellow">Amarillo</string>
+    <string name="stick_orange">Naranja</string>
+    <string name="stick_purple">Morado</string>
+    <string name="stick_pink">Rosa</string>
+    <string name="stick_cyan">Cian</string>
+    <string name="stick_white">Blanco</string>
 </resources>

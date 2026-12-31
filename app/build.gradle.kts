@@ -10,7 +10,7 @@ android {
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "com.khumam.gbaduo"
+        applicationId = "com.khumam.gbaduo.rgb"
         minSdk = 30
         targetSdk = 35
         versionCode = 25
@@ -25,6 +25,16 @@ android {
             cmake {
                 arguments += listOf("-DANDROID_STL=c++_shared")
             }
+        }
+    }
+
+    // One fixed debug key for this fork (GitHub Actions builds included), so every new APK installs over the last one.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("rgb-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
     }
 
