@@ -10,7 +10,7 @@
     <application
         android:name=".GbaDuoApp"
         android:allowBackup="false"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/ic_launcher_rgb"
         android:label="@string/app_name"
         android:theme="@style/AppTheme">
 
@@ -26,12 +26,21 @@
 
         <activity
             android:name=".library.LibraryActivity"
-            android:exported="true">
+            android:exported="true" />
+
+        <!-- GBADuo RGB: the home-screen entry is its own component with its own icon resource, so launchers that
+             cached GBADuo's icon for the old entry pick up the RGB one. -->
+        <activity-alias
+            android:name=".RgbLauncher"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_rgb"
+            android:label="@string/app_name"
+            android:targetActivity=".library.LibraryActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
         <!-- Frontends (Cocoon, iiSU, ES-DE, ...) and file managers open games
              here: the ROM comes as the intent's data or a rom/ROM/path/file
