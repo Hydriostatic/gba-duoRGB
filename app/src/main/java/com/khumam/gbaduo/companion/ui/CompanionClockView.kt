@@ -35,7 +35,8 @@ class CompanionClockView(context: Context) : FrameLayout(context) {
     // The app's wordmark, as on the library's top bar; GBA is lifted a shade so it reads on the dark page.
     private val wordmark = OutlineText(context).apply {
         text = context.getString(R.string.app_name).uppercase()
-        accentFrom = text.length - "DUO".length
+        accentFrom = text.length - "DUO RGB".length
+        rainbowFrom = text.length - "RGB".length
         setTextSizeSp(30f)
         fillColor = Pixel.PURPLE_LIGHT
         strokeColor = PixelPage.SHADE

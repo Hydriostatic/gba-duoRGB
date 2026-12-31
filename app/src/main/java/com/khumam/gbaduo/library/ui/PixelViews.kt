@@ -2,6 +2,8 @@ package com.khumam.gbaduo.library.ui
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -110,6 +112,11 @@ class PixelButton @JvmOverloads constructor(
  * Text with an ink outline and a hard offset shadow, like the site's section titles:
  * stroke under fill (paint-order: stroke fill), shadow under both. Single line, ellipsized.
  */
+private val RAINBOW = intArrayOf(
+    0xFFFF2448.toInt(), 0xFFFF8C00.toInt(), 0xFFFFD000.toInt(), 0xFF22DD55.toInt(),
+    0xFF18A6FF.toInt(), 0xFF7A4DFF.toInt(), 0xFFFF3FA4.toInt(),
+)
+
 class OutlineText @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -123,6 +130,8 @@ class OutlineText @JvmOverloads constructor(
     /** From this character on, the fill is [accentColor] (the "DUO" of the wordmark); -1 for none. */
     var accentFrom = -1
     var accentColor = Pixel.YELLOW
+    /** From this character on, the fill is a diagonal rainbow (the "RGB" of GBADuo RGB's wordmark); -1 for none. */
+    var rainbowFrom = -1
     /** Outline width outside the glyphs (the stroke is drawn centred, so twice this). */
     var strokeWidthPx = Pixel.dp(context, 0.8f)
     var shadowPx = if (Pixel.FLAT) 0f else Pixel.dp(context, 3f)
@@ -170,13 +179,20 @@ class OutlineText @JvmOverloads constructor(
         canvas.drawText(shown, x, y, paint)
         paint.style = Paint.Style.FILL
         paint.color = fillColor
-        val split = accentFrom.takeIf { it in 0 until shown.length }
-        if (split == null) {
-            canvas.drawText(shown, x, y, paint)
-        } else {
-            canvas.drawText(shown, 0, split, x, y, paint)
+        val rainbow = rainbowFrom.takeIf { it in 0 until shown.length } ?: shown.length
+        val split = accentFrom.takeIf { it in 0 until rainbow } ?: rainbow
+        if (split > 0) canvas.drawText(shown, 0, split, x, y, paint)
+        if (rainbow > split) {
             paint.color = accentColor
-            canvas.drawText(shown, split, shown.length, x + paint.measureText(shown, 0, split), y, paint)
+            canvas.drawText(shown, split, rainbow, x + paint.measureText(shown, 0, split), y, paint)
+        }
+        if (rainbow < shown.length) {
+            val left = x + paint.measureText(shown, 0, rainbow)
+            val right = x + textW
+            paint.color = Pixel.INK
+            paint.shader = LinearGradient(left, y + fm.ascent, right, y + fm.descent, RAINBOW, null, Shader.TileMode.CLAMP)
+            canvas.drawText(shown, rainbow, shown.length, left, y, paint)
+            paint.shader = null
         }
         paint.textSize = fullSize
     }
