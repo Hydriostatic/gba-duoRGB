@@ -7,9 +7,14 @@
     android:viewportHeight="108">
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
-            <gradient android:type="radial" android:centerX="52.625" android:centerY="53.125" android:gradientRadius="77.9593">
-                <item android:offset="0" android:color="#FFD6EC34" />
-                <item android:offset="1" android:color="#FFEBAB22" />
+            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="108" android:endY="108">
+                <item android:offset="0.000" android:color="#FFFF2448" />
+                <item android:offset="0.167" android:color="#FFFF8C00" />
+                <item android:offset="0.333" android:color="#FFFFD000" />
+                <item android:offset="0.500" android:color="#FF22DD55" />
+                <item android:offset="0.667" android:color="#FF18A6FF" />
+                <item android:offset="0.833" android:color="#FF7A4DFF" />
+                <item android:offset="1.000" android:color="#FFFF3FA4" />
             </gradient>
         </aapt:attr>
     </path>
