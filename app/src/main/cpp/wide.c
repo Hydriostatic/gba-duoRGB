@@ -9,10 +9,12 @@
 #define MAX_CELLS 1024
 /* Showing needs a good match, hiding a clearly bad one (hysteresis): a crowded edge (NPCs and the player standing on the
  * seam columns are no part of the world) sits around 0.85 without the world being wrong. */
-#define GOOD_MATCH 0.80f
-#define BAD_MATCH 0.55f
-#define HIDE_AFTER_BAD 4
-#define SHOW_AFTER_GOOD 4
+/* GBADuo RGB: a stickier gate, so the margins don't pop out and back in while walking: they show after 2 good
+ * frames and hide only after 30 frames in a row (half a second) that clearly don't match. */
+#define GOOD_MATCH 0.70f
+#define BAD_MATCH 0.30f
+#define HIDE_AFTER_BAD 30
+#define SHOW_AFTER_GOOD 2
 #define SEAM_COLUMNS 8
 /* The edge rows hold the game's HUD (hearts, items, counters), which is no part of the world: they count with this much slack. */
 #define ROW_SLACK 0.2f
